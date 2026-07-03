@@ -2,3 +2,5 @@
 /vendor
 .phpunit.result.cache
 .idea
+.phpunit.cache
+/tests/storage/logs/*

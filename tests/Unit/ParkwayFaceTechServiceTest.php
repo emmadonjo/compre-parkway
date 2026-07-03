@@ -25,10 +25,13 @@ class ParkwayFaceTechServiceTest extends TestCase
 
         $mock_payload2 = '{"AssociatedFaces":[{"FaceId":"1f076875-0b0f-42ea-991e-bb2d8491864e"}],"UnsuccessfulFaceAssociations":[],"UserStatus":"UPDATING","@metadata":{"statusCode":200,"effectiveUri":"https:\/\/rekognition.us-east-1.amazonaws.com","headers":{"x-amzn-requestid":"a75100b4-6ea2-452a-b37d-2bb43927d9b3","content-type":"application\/x-amz-json-1.1","content-length":"129","date":"Wed, 15 May 2024 02:16:37 GMT"},"transferStats":[]}}';
 
-        /** @var \Aw */
-        $client = $recognitionService->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd, RequestInterface $request) use ($mock_payload, $mock_payload2) {
-            $mock_to_use = str_contains($request->getBody()->__toString(), '"Image":{"Bytes"') ? $mock_payload : $mock_payload2;
-            $mock_to_use = json_decode($mock_to_use, true);
+        $recognitionService->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd, RequestInterface $request) use ($mock_payload, $mock_payload2) {
+            $mock_to_use = match ($cmd->getName()) {
+                'SearchUsersByImage' => ['UserMatches' => []],
+                'CreateUser' => ['User' => ['UserId' => $cmd['UserId'] ?? null]],
+                'IndexFaces' => json_decode($mock_payload, true),
+                default => json_decode($mock_payload2, true),
+            };
 
             if (isset($mock_to_use['FaceRecords'][0]['Face']['FaceId'])) {
                 $mock_to_use['FaceRecords'][0]['Face']['FaceId'] = (string) \Illuminate\Support\Str::uuid();
@@ -55,6 +58,11 @@ class ParkwayFaceTechServiceTest extends TestCase
     public function test_same_user_face_can_be_compared()
     {
         $this->expectException(NoFaceWasDetected::class);
+
+        FaceTech::getFacialDetectionService()->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd) {
+            return Create::promiseFor(new Result(['FaceDetails' => []]));
+        });
+
         $response = FaceTech::compareTwoFileImages(new ImageFile(base_path('Images/2.png')), new ImageFile(base_path('Images/8.jpg')));
         $this->assertIsArray($response);
     }

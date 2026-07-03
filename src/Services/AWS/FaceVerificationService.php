@@ -40,7 +40,7 @@ class FaceVerificationService extends BaseService implements FaceTechFaceVerific
 
     public function compareTwoFaceImages(File $source_image, File $target_image)
     {
-        (new FaceDetectionService)->detectFace($source_image);
+        app('compreFace.aws.faceDetection')->detectFace($source_image);
 
         $response = $this->getHttpClient()->compareFaces([
             'SimilarityThreshold' => (config('compreFace.trust_threshold') * 100),

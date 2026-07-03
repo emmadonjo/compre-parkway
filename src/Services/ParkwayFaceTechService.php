@@ -93,6 +93,8 @@ class ParkwayFaceTechService
         //driver must be picked from primary driver
 
         //but if the user has been indexed then set base on id
+        $image_already_indexed = false;
+
         try {
             $face_uuid = $this->userHasBeenIndexed($image_file);
             $image_already_indexed = $face_uuid == $subject->getUniqueID();

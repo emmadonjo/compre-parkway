@@ -117,8 +117,8 @@ class FaceRecognitionService extends BaseService implements FaceTechFaceRecognit
     public function disenrollSubject(Subject $subject)
     {
         $response = $this->getHttpClient()->deleteUser([
-            'ClientRequestToken' => 'string',
-            'CollectionId' => 'string',
+            'ClientRequestToken' => $subject->getUniqueID(),
+            'CollectionId' => config('compreFace.aws_collection_id'),
             'UserId' => "{$subject->getUniqueID()}",
         ]);
 

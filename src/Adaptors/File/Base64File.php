@@ -9,7 +9,7 @@ class Base64File implements File
 {
     protected string $base64;
 
-    protected string $tag;
+    protected string $tag = '';
 
     public function __construct(string $base64)
     {

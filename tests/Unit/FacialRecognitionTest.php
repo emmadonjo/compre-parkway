@@ -7,12 +7,10 @@ use Aws\Result;
 use GuzzleHttp\Promise\Create;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Psr\Http\Message\RequestInterface;
-use Stanliwise\CompreParkway\Adaptors\CompreFaceFacialAdaptor;
 use Stanliwise\CompreParkway\Adaptors\File\ImageFile;
 use Stanliwise\CompreParkway\Exceptions\FaceDoesNotMatch;
 use Stanliwise\CompreParkway\Exceptions\NoFaceWasDetected;
 use Stanliwise\CompreParkway\Facade\FaceTech;
-use Stanliwise\CompreParkway\Services\AWS\FaceDetectionService;
 use Tests\App\Models\User;
 use Tests\TestCase;
 
@@ -24,19 +22,37 @@ class FacialRecognitionTest extends TestCase
     {
         /** @var \Tests\App\Models\User */
         $user = User::factory()->create();
+        $user->setfacialUUID((string) \Illuminate\Support\Str::uuid());
 
-        $response = FaceTech::enrollSubject($user);
+        $service = FaceTech::getFacialRecognitionService();
+
+        $service->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd, RequestInterface $request) {
+            return Create::promiseFor(new Result(['User' => ['UserId' => $cmd['UserId'] ?? null]]));
+        });
+
+        $response = $service->enrollSubject($user);
 
         $this->assertTrue($response);
     }
 
     public function test_primary_sample_can_be_added_to_enrolled_user()
     {
+        $mock_payload = '{"FaceRecords":[{"Face":{"FaceId":"1f076875-0b0f-42ea-991e-bb2d8491864e","Confidence":99.99942779541016},"FaceDetail":{"Confidence":99.99942779541016}}],"FaceModelVersion":"7.0","UnindexedFaces":[]}';
+        $mock_payload2 = '{"AssociatedFaces":[{"FaceId":"1f076875-0b0f-42ea-991e-bb2d8491864e"}],"UnsuccessfulFaceAssociations":[],"UserStatus":"UPDATING"}';
+
         /** @var \Tests\App\Models\User */
         $user = User::factory()->create();
+        $user->setfacialUUID((string) \Illuminate\Support\Str::uuid());
 
-        $response = FaceTech::getFacialRecognitionService()
-            ->addFaceImage($user, new ImageFile(base_path('Images/1.png')));
+        $service = FaceTech::getFacialRecognitionService();
+
+        $service->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd) use ($mock_payload, $mock_payload2) {
+            $mock_to_use = $cmd->getName() === 'IndexFaces' ? $mock_payload : $mock_payload2;
+
+            return Create::promiseFor(new Result(json_decode($mock_to_use, true)));
+        });
+
+        $response = $service->addFaceImage($user, new ImageFile(base_path('Images/1.png')));
 
         $this->assertIsArray($response);
     }
@@ -72,12 +88,13 @@ class FacialRecognitionTest extends TestCase
 
         /** @var \Tests\App\Models\User */
         $user = User::factory()->create();
+        $user->setfacialUUID((string) \Illuminate\Support\Str::uuid());
 
         /** @var \Stanliwise\CompreParkway\Services\AWS\FaceRecognitionService */
         $service = FaceTech::getFacialRecognitionService();
 
-        $service->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd, RequestInterface $request) use ($mock_payload, $mock_payload2) {
-            $mock_to_use = str_contains($request->getBody()->__toString(), 'ExternalImageId') ? $mock_payload : $mock_payload2;
+        $service->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd) use ($mock_payload, $mock_payload2) {
+            $mock_to_use = $cmd->getName() === 'IndexFaces' ? $mock_payload : $mock_payload2;
             $result = new Result(json_decode($mock_to_use, true));
 
             return Create::promiseFor($result);
@@ -94,12 +111,13 @@ class FacialRecognitionTest extends TestCase
 
         /** @var \Tests\App\Models\User */
         $user = User::factory()->create();
+        $user->setfacialUUID((string) \Illuminate\Support\Str::uuid());
 
         /** @var \Stanliwise\CompreParkway\Services\AWS\FaceRecognitionService */
         $service = FaceTech::getFacialRecognitionService();
 
-        $service->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd, RequestInterface $request) use ($mock_payload, $mock_payload2) {
-            $mock_to_use = str_contains($request->getBody()->__toString(), 'ExternalImageId') ? $mock_payload : $mock_payload2;
+        $service->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd) use ($mock_payload, $mock_payload2) {
+            $mock_to_use = $cmd->getName() === 'IndexFaces' ? $mock_payload : $mock_payload2;
             $result = new Result(json_decode($mock_to_use, true));
 
             return Create::promiseFor($result);
@@ -124,6 +142,7 @@ class FacialRecognitionTest extends TestCase
         });
 
         $user = User::factory()->create();
+        $user->setfacialUUID('1');
 
         $response = FaceTech::verifyFaceImageAgainstASubject($user, new ImageFile(base_path('Images/8.jpg')));
 
@@ -132,10 +151,18 @@ class FacialRecognitionTest extends TestCase
 
     public function test_view_all_users()
     {
+        $mock_payload = '{"Users":[{"UserId":"1","UserStatus":"ACTIVE"}],"@metadata":{"statusCode":200}}';
+
         /** @var \Stanliwise\CompreParkway\Services\AWS\FaceRecognitionService */
         $service = FaceTech::getFacialRecognitionService();
 
-        $service->listUsers();
+        $service->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd) use ($mock_payload) {
+            return Create::promiseFor(new Result(json_decode($mock_payload, true)));
+        });
+
+        $response = $service->listUsers();
+
+        $this->assertArrayHasKey('Users', $response);
     }
 
     public function test_view_all_faces()
@@ -145,32 +172,76 @@ class FacialRecognitionTest extends TestCase
         /** @var \Tests\App\Models\User */
         $user = User::factory()->create();
 
-        FaceTech::listFaces();
+        /** @var \Stanliwise\CompreParkway\Services\AWS\FaceRecognitionService */
+        $service = FaceTech::getFacialRecognitionService();
+
+        $service->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd, RequestInterface $request) use ($mock_payload) {
+            $result = new Result(json_decode($mock_payload, true));
+
+            return Create::promiseFor($result);
+        });
+
+        $response = $service->listFaces();
+
+        $this->assertArrayHasKey('Faces', $response);
     }
 
     public function test_remove_face()
     {
         $mock_payload = '{"DeletedFaces":["9179010f-4a89-4079-8a2b-32b9036cc5f9"],"UnsuccessfulFaceDeletions":[],"@metadata":{"statusCode":200,"effectiveUri":"https:\/\/rekognition.us-east-1.amazonaws.com","headers":{"x-amzn-requestid":"374134c8-ab2a-4605-98ef-1fe68a77bbc1","content-type":"application\/x-amz-json-1.1","content-length":"88","date":"Wed, 15 May 2024 01:12:01 GMT"},"transferStats":[]}}';
 
-        FaceTech::removeFace('9179010f-4a89-4079-8a2b-32b9036cc5f9');
+        /** @var \Stanliwise\CompreParkway\Services\AWS\FaceRecognitionService */
+        $service = FaceTech::getFacialRecognitionService();
+
+        $service->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd, RequestInterface $request) use ($mock_payload) {
+            $result = new Result(json_decode($mock_payload, true));
+
+            return Create::promiseFor($result);
+        });
+
+        $response = $service->removeFaceImage('9179010f-4a89-4079-8a2b-32b9036cc5f9');
+
+        $this->assertArrayHasKey('DeletedFaces', $response);
     }
 
     public function test_search_face()
     {
-        $response = FaceTech::getFacialRecognitionService()->findUserUsingImage(new ImageFile(base_path('Images/1.png')));
+        $mock_payload = '{"UserMatches":[{"Similarity":99.99996185302734,"User":{"UserId":"1","UserStatus":"ACTIVE"}}],"FaceModelVersion":"7"}';
+
+        $service = FaceTech::getFacialRecognitionService();
+
+        $service->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd) use ($mock_payload) {
+            return Create::promiseFor(new Result(json_decode($mock_payload, true)));
+        });
+
+        $response = $service->findUserUsingImage(new ImageFile(base_path('Images/1.png')));
         $this->assertIsString($response);
     }
 
     public function test_delete_face()
     {
-    //    $response =  (new FaceDetectionService)->getHttpClient()->deleteUser([
-    //         'ClientRequestToken' => uniqid(),
-    //         'CollectionId' => config('compreFace.aws_collection_id'),
-    //         'UserId'=> '1',
-    //     ]);
+        $mock_payload = '{"@metadata":{"statusCode":200}}';
 
-    //     dump($response);
+        /** @var \Tests\App\Models\User */
+        $user = User::factory()->create();
+        $user->setfacialUUID((string) \Illuminate\Support\Str::uuid());
 
-        dump(CompreFaceFacialAdaptor::class);
+        /** @var \Stanliwise\CompreParkway\Services\AWS\FaceRecognitionService */
+        $service = FaceTech::getFacialRecognitionService();
+
+        $capturedCommand = null;
+
+        $service->getHttpClient()->getHandlerList()->setHandler(function (CommandInterface $cmd) use (&$capturedCommand, $mock_payload) {
+            $capturedCommand = $cmd;
+
+            return Create::promiseFor(new Result(json_decode($mock_payload, true)));
+        });
+
+        $response = $service->disenrollSubject($user);
+
+        $this->assertIsArray($response);
+        $this->assertSame('DeleteUser', $capturedCommand->getName());
+        $this->assertSame(config('compreFace.aws_collection_id'), $capturedCommand['CollectionId']);
+        $this->assertSame($user->getUniqueID(), $capturedCommand['UserId']);
     }
 }

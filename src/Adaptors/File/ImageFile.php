@@ -7,7 +7,7 @@ use Stanliwise\CompreParkway\Contract\File as ContractFile;
 
 class ImageFile extends File implements ContractFile
 {
-    protected string $tag;
+    protected string $tag = '';
 
     public function toBase64File(): Base64File
     {

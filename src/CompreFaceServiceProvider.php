@@ -3,6 +3,8 @@
 namespace Stanliwise\CompreParkway;
 
 use Illuminate\Support\ServiceProvider;
+use Stanliwise\CompreParkway\Adaptors\AwsFacialAdaptor;
+use Stanliwise\CompreParkway\Adaptors\CompreFaceFacialAdaptor;
 use Stanliwise\CompreParkway\Services\AWS\FaceDetectionService as AWSFaceDetectionService;
 use Stanliwise\CompreParkway\Services\AWS\FaceRecognitionService as AWSFaceRecognitionService;
 use Stanliwise\CompreParkway\Services\AWS\FaceVerificationService as AWSFaceVerificationService;
@@ -28,6 +30,8 @@ class CompreFaceServiceProvider extends ServiceProvider
         $this->app->singleton('compreFace.aws.faceRecognition', fn () => new AWSFaceRecognitionService);
         $this->app->singleton('compreFace.aws.faceVerification', fn () => new AWSFaceVerificationService);
         $this->app->singleton('parkwayFaceService', fn () => new ParkwayFaceTechService());
+        $this->app->singleton('compreFace', fn () => new CompreFaceFacialAdaptor);
+        $this->app->singleton('aws', fn () => new AwsFacialAdaptor);
     }
 
     public function boot()

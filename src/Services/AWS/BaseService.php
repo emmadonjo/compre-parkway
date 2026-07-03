@@ -8,18 +8,18 @@ use Aws\ResultInterface;
 abstract class BaseService
 {
     /** @var \Aws\Rekognition\RekognitionClient */
-    protected static $awsClient;
+    protected $awsClient;
 
     public function getHttpClient()
     {
-        if (! self::$awsClient) {
-            self::$awsClient = new \Aws\Rekognition\RekognitionClient([
+        if (! $this->awsClient) {
+            $this->awsClient = new \Aws\Rekognition\RekognitionClient([
                 'version' => 'latest',
                 'region' => 'us-east-1',
                 'credentials' => config('compreFace.aws_credentials'),
             ]);
 
-            self::$awsClient->getHandlerList()->appendSign(
+            $this->awsClient->getHandlerList()->appendSign(
                 Middleware::mapResult(function (ResultInterface $result) {
                     if (config('compreFace.debug') == true) {
                         logger($result->toArray());
@@ -30,6 +30,6 @@ abstract class BaseService
             );
         }
 
-        return self::$awsClient;
+        return $this->awsClient;
     }
 }
